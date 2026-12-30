@@ -4,7 +4,7 @@ from pathlib import Path
 from docx import Document
 
 from extractor import normalize_number, validate_record, extract_document, extract_table
-from narrative import parse_narrative
+from narrative import parse_narrative, looks_like_record
 from main import run
 
 
@@ -138,6 +138,58 @@ class ExtractorTests(unittest.TestCase):
             records, reviews = extract_document(path, "D1")
             self.assertEqual([r["hs_code"] for r in records], ["012345", "654321"])
             self.assertEqual(reviews, [])
+
+    def test_review_signals(self):
+        for text in ("Product X: 2 pcs, $50.", "Demo item — 12kg",
+                     "Charge: 50 EUR", "Charge: VND 50000",
+                     "Total: € 25", "Qty = 5"):
+            with self.subTest(text=text):
+                self.assertTrue(looks_like_record(text))
+        for text in ("Fictional demonstration document. Not real trade data.",
+                     "Sample A - goods table", "Report prepared on 2026-12-30"):
+            with self.subTest(text=text):
+                self.assertFalse(looks_like_record(text))
+
+    def test_unknown_docx_records_are_flagged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "unknown.docx"
+            doc = Document()
+            doc.add_paragraph("Fictional demonstration document.")
+            doc.add_paragraph(
+                "The supplier shipped 9 units of Widget (HS code 123456) "
+                "with a declared value of EUR 45.50."
+            )
+            doc.add_paragraph("Product X: 2 pcs, $50.")
+            doc.add_paragraph("Product Y: 350 EUR.")
+            doc.save(path)
+            records, reviews = extract_document(path, "D1")
+            self.assertEqual([r["hs_code"] for r in records], ["123456"])
+            self.assertEqual([r[0] for r in reviews], ["D1:L3-3", "D1:L4-4"])
+            self.assertTrue(all("Unrecognized narrative" in r[1] for r in reviews))
+
+    def test_unknown_pdf_record_before_known_narrative(self):
+        try:
+            from reportlab.pdfgen import canvas
+        except ImportError:
+            self.skipTest("Install requirements-dev.txt for PDF fixture generation")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "unknown.pdf"
+            pdf = canvas.Canvas(str(path))
+            lines = [
+                "Fictional demonstration document.",
+                "Product X: 2 pcs, $50",
+                "The supplier shipped 9 units of Widget (HS code 123456)",
+                "with a declared value of EUR 45.50.",
+                "Product Y: 350 EUR.",
+            ]
+            for index, line in enumerate(lines):
+                pdf.drawString(72, 720 - 16 * index, line)
+            pdf.save()
+            records, reviews = extract_document(path, "D1")
+            self.assertEqual([r["hs_code"] for r in records], ["123456"])
+            self.assertEqual([r[0] for r in reviews],
+                             ["D1:P1:L2-2", "D1:P1:L5-5"])
+            self.assertTrue(all("Unrecognized narrative" in r[1] for r in reviews))
 
     def test_output_protection(self):
         path = ROOT / "samples/sample_a.docx"

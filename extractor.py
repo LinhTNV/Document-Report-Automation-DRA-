@@ -6,7 +6,7 @@ from docx import Document
 from docx.table import Table
 import pdfplumber
 
-from narrative import parse_narrative, looks_like_record
+from narrative import parse_narrative, looks_like_record, starts_narrative
 
 
 FIELDS = {
@@ -183,6 +183,10 @@ def extract_text(lines, source, records, reviews, join_lines=False):
             continue
 
         flush_labels()
+        # A new narrative can follow an unfamiliar PDF row without punctuation.
+        # Keep the earlier row separate so a valid record is not swallowed.
+        if join_lines and pending and starts_narrative(line):
+            flush_narrative(index - 1)
         if not pending:
             if join_lines and not looks_like_record(line) and not line.lower().startswith(
                     ("during ", "the company ", "the supplier ", "for ")):
