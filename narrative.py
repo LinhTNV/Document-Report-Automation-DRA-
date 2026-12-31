@@ -5,7 +5,6 @@ NUMBER = r"[0-9][0-9.,]*"
 CODE = r"[0-9][0-9 .-]*"
 PRODUCT = r"[^(),;.!?]+?"
 
-# Each pattern represents a reusable report format.
 PATTERNS = [
     rf"(?:During [^,]+, )?(?:The company|The supplier) "
     rf"(?:exported|imported|shipped) (?P<quantity>{NUMBER}) units? of "
