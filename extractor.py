@@ -183,8 +183,6 @@ def extract_text(lines, source, records, reviews, join_lines=False):
             continue
 
         flush_labels()
-        # A new narrative can follow an unfamiliar PDF row without punctuation.
-        # Keep the earlier row separate so a valid record is not swallowed.
         if join_lines and pending and starts_narrative(line):
             flush_narrative(index - 1)
         if not pending:
